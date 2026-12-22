@@ -3,4 +3,4 @@
 #include "src/Lifecycle.inc"
 #include "src/ui/SettingsUi.cpp"
 #include "src/ui/Overlay.cpp"
-POEFIXER_PLUGIN_INFO("poe_lootPicker","Loot Picker","0.2.1","Tenneteu, Omer Faruk ARPA, POEFixer","Hold or toggle visible loot pickup with optional item and price rules.")
+POEFIXER_PLUGIN_INFO("poe_lootPicker","Loot Picker","0.2.2","Tenneteu, Omer Faruk ARPA, POEFixer","Hold or toggle visible loot pickup with optional item and price rules.")

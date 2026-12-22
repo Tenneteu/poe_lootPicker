@@ -80,6 +80,7 @@ struct LootFrame {
     bool townOrHideout = false;
     bool holdScan = false;
     bool enemyNear = false;         // a hostile monster within the enemy range (enemy gate on)
+    ScanCounts counts;
     bool itemsScanned = false;      // false when a gate above already stops picking
     float playerWX = 0.f, playerWY = 0.f, playerWZ = 0.f;
     std::vector<GroundItem> items;  // in pickup range, nearest first
@@ -319,7 +320,7 @@ private:
         const PluginSDK::ScreenSize disp = m_ctx->Game.GetScreenSize();
         if (disp.Width < 16.f || disp.Height < 16.f) return;
         m_prices.BeginFrame(m_ctx, kPriceLookupsPerPass, now);
-        m_scanner.Scan(m_ctx, snap, cfg.pickupRange, disp.Width, disp.Height, now, frame.items, kNameLookupsPerPass);
+        m_scanner.Scan(m_ctx, snap, cfg.pickupRange, disp.Width, disp.Height, now, frame.items, frame.counts, kNameLookupsPerPass);
         MarkWanted(cfg, m_prices, m_ctx, frame.items);
         std::vector<loot::Drop> drops;
         for(auto& g:frame.items)if(g.onScreen)drops.push_back({g.id,g.address,g.distance,g.screenX,g.screenY,g.baseName});

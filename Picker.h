@@ -38,7 +38,27 @@ struct Config {
 };
 inline std::string normalize(const std::string& raw){
     std::string s;
-    for(unsigned char c:raw)if(c>=128 || std::isalnum(c))s+=char(std::tolower(c));
+    // The game can decorate a base type with a trailing "(Tier N)".
+    // Strip only a complete numeric tier, never arbitrary name text.
+    auto end=raw.find_last_not_of(" \t\r\n");
+    if(end==std::string::npos)return {};
+    if(raw[end]==')'){
+        auto open=raw.rfind('(',end);
+        if(open!=std::string::npos){
+            auto tag=raw.substr(open+1,end-open-1);
+            for(auto& c:tag)c=char(std::tolower(static_cast<unsigned char>(c)));
+            auto digit=tag.find_first_not_of(" \t",4);
+            if(tag.starts_with("tier") && digit!=std::string::npos && digit>4 &&
+               tag.find_first_not_of("0123456789",digit)==std::string::npos){
+                end=open;
+            }
+        }
+    }
+    for(size_t i=0;i<=end;++i){
+        unsigned char c=raw[i];
+        if(c==0xe2 && raw.compare(i,3,"\xe2\x80\x99")==0){i+=2;continue;}
+        if(c>=128 || std::isalnum(c))s+=char(std::tolower(c));
+    }
     return s;
 }
 inline bool matches(const std::string& text,const std::string& base) {

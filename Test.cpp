@@ -13,6 +13,7 @@ int main(){
     std::vector<Label> l{{5,55,50,"2xchaosorb"},{6,20,20,"scroll"}};
     {
         static bool show=true;
+        static const char* shown="2x Chaos Orb";
         HostAbi host{};host.size_bytes=sizeof(host);host.version=PLUGIN_SDK_VERSION;
         host.ui.get_game_ui_root=[]()->uintptr_t{return 1;};
         host.ui.is_visible=[](uintptr_t addr){return int(addr!=2 || show);};
@@ -21,7 +22,7 @@ int main(){
             if(addr==2)cb(4,0,u);
         };
         host.ui.get_text=[](uintptr_t addr,char* out,size_t n)->size_t{
-            const char* text=addr==4?"2x Chaos Orb":addr==3?"Greater Chaos Orb":"";
+            const char* text=addr==4?shown:addr==3?"Greater Chaos Orb":"";
             if(out && n>strlen(text))strcpy_s(out,n,text);
             return strlen(text)+1;
         };
@@ -42,6 +43,23 @@ int main(){
         rules.valueTolerancePct=10;MarkWanted(rules,mock,picker.ctx(),sample);CHECK(sample[0].wanted);
         auto visible=loot::labels(picker.ctx(),d,1920,1080);
         CHECK(visible.size()==1 && visible.front().node==4 && visible.front().x==55);
+        for(const auto& name:{"Trarthan Cannon","Falconer's Jacket"}){
+            auto caption=std::string(name)+" (Tier 3)";
+            if(caption.find('\'')!=std::string::npos)caption.replace(caption.find('\''),1,"\xe2\x80\x99");
+            shown=caption.c_str();
+            auto drops=d;drops[0].name=name;
+            auto scanned=loot::labels(picker.ctx(),drops,1920,1080);
+            CHECK(scanned.size()==1 && scanned[0].node==4);
+            sample[0].baseName=name;sample[0].onScreen=true;sample[0].labelNode=0;
+            AssignLabels(sample,scanned,1);
+            CHECK(sample[0].labelNode==4 && labelMatches(shown,normalize(name)));
+        }
+        shown="2x Chaos Orb";
+        CHECK(labelMatches("Rare name\nCannon (TIER 12)\r","cannon"));
+        CHECK(!labelMatches("Greater Chaos Orb (Tier 3)","chaosorb"));
+        CHECK(!labelMatches("Cannon (Tier 3) Corrupted","cannon"));
+        CHECK(!labelMatches("Cannon (Tier X)","cannon"));
+        std::cout<<"PASS - tiered equipment scan, assignment and final check\n";
         show=false;
         CHECK(loot::labels(picker.ctx(),d,1920,1080).empty());
         std::cout<<"PASS - SDK visible stack label, hidden parent, unrelated label and rectangle centre\n";

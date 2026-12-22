@@ -17,6 +17,9 @@
 
 namespace PickMyLoot {
 
+struct ScanCounts {
+    int inRange=0, inactive=0, hidden=0, unnamed=0;
+};
 class LootScanner {
 public:
     void ClearCache() { m_cache.clear(); }
@@ -25,7 +28,8 @@ public:
     // Fills `out` (reused between calls to avoid reallocating). englishBudget: the most host
     // lookups of English identity names in this pass (each is a price lookup on the host).
     void Scan(const PluginSDK::Context* ctx, const PluginSDK::Snapshot& snap, int pickupRange, float dispW, float dispH, unsigned long long nowMs, std::vector<GroundItem>& out,
-              int englishBudget = 32) {
+              ScanCounts& counts, int englishBudget = 32) {
+        counts={};
         out.clear();
         if (!ctx || !snap.Player.IsValid) return;
         if (m_cache.size() > 4096) m_cache.clear();
@@ -41,14 +45,16 @@ public:
             const float dx = e.GridPositionX - px;
             const float dy = e.GridPositionY - py;
             const float d2 = dx * dx + dy * dy;
-            if (!(d2 <= range2) || !e.Id || e.IsSleeping) continue;
+            if (!(d2 <= range2)) continue;
+            ++counts.inRange;
+            if(!e.Id || e.IsSleeping){++counts.inactive;continue;}
             if(e.Components.Targetable){
                 auto flags=ctx->Components.ReadTargetable(e.Components.Targetable);
-                if(flags.Valid && flags.HiddenFromPlayer)continue;
+                if(flags.Valid && flags.HiddenFromPlayer){++counts.hidden;continue;}
             }
 
             CacheEntry* r = Resolve(ctx, e, nowMs);
-            if (!r || r->baseName.empty()) continue;
+            if (!r || r->baseName.empty()){++counts.unnamed;continue;}
 
             GroundItem g;
             g.id = e.Id;

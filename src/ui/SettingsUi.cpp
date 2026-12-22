@@ -558,11 +558,17 @@ void PickMyLootPlugin::DrawSectionDiagnostics() {
         // Each value is its own text; the separators between them are code.
         static constexpr char kSep[] = "   |   ";
         std::string line = I18n::TrF("diag_state", { { "state", StateText(m_state) } }) + kSep +
-                           I18n::TrF("diag_in_range", { { "count", std::to_string(items.size()) } }) + kSep +
+                           I18n::TrF("diag_in_range", { { "count", std::to_string(m_frame ? m_frame->counts.inRange : 0) } }) + kSep +
                            I18n::TrF("diag_wanted", { { "count", std::to_string(m_wantedVisible) } }) + kSep +
                            I18n::TrF("diag_skipped", { { "count", std::to_string(m_skipped.size()) } });
         Hint(line.c_str());
         const unsigned long long nowMs = ::GetTickCount64();
+        if(m_frame){
+            const auto& c=m_frame->counts;
+            ImGui::Text("Last pickup scan %.1f s ago | Inactive %d | Hidden %d | Unnamed %d | Missing label %d",
+                (nowMs-m_frame->timeMs)/1000.0,c.inactive,c.hidden,c.unnamed,
+                int(std::count_if(items.begin(),items.end(),[](const auto& g){return g.onScreen && !g.labelNode;})));
+        }else Hint("No completed pickup scan in this area yet.");
         const char* panel = !m_settings.gatePanelOpen ? I18n::Tr("diag_panel_not_checked")
                             : m_worker.PanelOpen(nowMs) && !m_worker.PanelLastListing()
                                 ? I18n::Tr("diag_panel_not_read")
@@ -601,9 +607,8 @@ void PickMyLootPlugin::DrawSectionDiagnostics() {
                 const bool skipped = m_skipped.count(g.id) != 0;
                 const bool wanted = g.wanted;
                 ImGui::TextUnformatted(skipped  ? I18n::Tr("diag_status_skipped")
-                                       : !g.labelNode ? "No label" : wanted ? "Eligible"
-                                       : g.onScreen ? "-"
-                                                    : I18n::Tr("diag_status_off_screen"));
+                                       : !g.onScreen ? I18n::Tr("diag_status_off_screen")
+                                       : !g.labelNode ? "No label" : wanted ? "Eligible" : "Filtered");
             }
             ImGui::EndTable();
         }

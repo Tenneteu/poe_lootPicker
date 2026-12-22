@@ -172,6 +172,7 @@ void PickMyLootPlugin::ResetSession() {
     m_lastAction = 0;
     m_lastClick = 0;
     previewMarker=false;
+    m_frame.reset();
     retryAt.clear();m_nextClick=0;
     m_attempts.clear();
     m_skipped.clear();
@@ -281,7 +282,6 @@ void PickMyLootPlugin::FrameTick() {
         StopPicking(State::NoTarget, now);
         return;
     }
-    m_frame = frame;
     if (!frame->inGame) {
         m_havePlayer = false;
         StopPicking(State::NotInGame, now);
@@ -314,6 +314,7 @@ void PickMyLootPlugin::FrameTick() {
     const PluginSDK::ScreenSize disp = ctx()->Game.GetScreenSize();
     if (disp.Width < 16.f || disp.Height < 16.f) { StopPicking(State::NotInGame, now); return; }
 
+    m_frame=frame;
     LearnFromFrame(*frame, now);
 
     // Confirm the item's projection and label geometry again before sending input.
