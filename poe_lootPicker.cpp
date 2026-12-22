@@ -48,7 +48,7 @@ struct Picker final : Plugin {
             if(GetCursorPos(&p) && p.x==aim.x && p.y==aim.y && !manual() &&
                ctx()->Game.GetGameWindow()==GetForegroundWindow())SetCursorPos(origin.x,origin.y);
         }
-        moved=held=false;pending={};plan.reset();checkAt=scanAt=0;
+        moved=held=false;pending={};checkAt=scanAt=0;
     }
     void OnDisable() override {reset();SaveSettings();}
     void DrawSettings()override {
@@ -66,6 +66,8 @@ struct Picker final : Plugin {
             }
         }
         dirty|=ImGui::Checkbox("Preview only",&cfg.preview);
+        dirty|=ImGui::SliderInt("Max attempts per item",&cfg.maxAttempts,1,10,"%d",ImGuiSliderFlags_AlwaysClamp);
+        ImGui::TextWrapped("Items still on the ground after this many clicks require manual pickup. Counts reset on area change.");
         dirty|=ImGui::SliderInt("Pickup range",&cfg.range,1,100,"%d grid units",ImGuiSliderFlags_AlwaysClamp);
         dirty|=ImGui::SliderInt("Pickup interval",&cfg.interval,100,2000,"%d ms",ImGuiSliderFlags_AlwaysClamp);
         dirty|=ImGui::Checkbox("Add random delay",&cfg.random);
@@ -167,6 +169,7 @@ struct Picker final : Plugin {
         Time now=GetTickCount64();
         if(!held) {
             area=g.GetAreaChangeCounter();count=found=visible=0;
+            plan.enterArea(area);
             held=true;status="Checking panels";
             ctx()->Inventory.Scan(-1);scanAt=now+350;checkAt=now+150;
         }
@@ -236,4 +239,4 @@ struct Picker final : Plugin {
 }
 extern "C" PLUGIN_API Plugin* CreatePlugin(){return new Picker;}
 extern "C" PLUGIN_API void DestroyPlugin(Plugin* p){delete p;}
-POEFIXER_PLUGIN_INFO("poe_lootPicker","Loot Picker","0.1.0","Tenneteu","Hold to collect nearby labelled items with configurable range and timing.")
+POEFIXER_PLUGIN_INFO("poe_lootPicker","Loot Picker","0.1.1","Tenneteu","Hold to collect nearby labelled items with configurable range, timing and attempt limits.")

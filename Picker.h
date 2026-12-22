@@ -14,11 +14,11 @@
 namespace loot {
 using Time=uint64_t;
 struct Config {
-    int range=25,interval=250,low=0,high=100,key=6;
+    int range=25,interval=250,low=0,high=100,key=6,maxAttempts=2;
     bool random=true,preview=true;
     bool valid() const {
         return range>=1 && range<=100 && interval>=100 && interval<=2000 &&
-            low>=0 && low<=high && high<=1500 &&
+            low>=0 && low<=high && high<=1500 && maxAttempts>=1 && maxAttempts<=10 &&
             (key==4 || key==5 || key==6 || (key>='A' && key<='Z') || (key>=112 && key<=123));
     }
     int delay(std::mt19937& rng) const {
@@ -26,10 +26,13 @@ struct Config {
     }
     void read(std::istream& in) {
         Config c;
-        if(in>>c.range>>c.interval>>c.low>>c.high>>c.key>>c.random>>c.preview && c.valid())*this=c;
+        if(!(in>>c.range>>c.interval>>c.low>>c.high>>c.key>>c.random>>c.preview))return;
+        in>>std::ws;
+        if(!in.eof() && !(in>>c.maxAttempts))return;
+        if(c.valid())*this=c;
     }
     void write(std::ostream& out) const {
-        out<<range<<' '<<interval<<' '<<low<<' '<<high<<' '<<key<<' '<<random<<' '<<preview<<'\n';
+        out<<range<<' '<<interval<<' '<<low<<' '<<high<<' '<<key<<' '<<random<<' '<<preview<<' '<<maxAttempts<<'\n';
     }
 };
 inline std::string normalize(const std::string& raw){
@@ -57,30 +60,46 @@ struct Label {
 };
 struct Pick { Drop drop{}; Label label{}; };
 struct Planner {
-    std::unordered_map<uint32_t,Time> retry;
+    struct History { Time retryAt=0; int clicks=0; };
+    std::unordered_map<uint32_t,History> history;
+    uint64_t area=0;
     Time next=0;
     std::mt19937 rng{std::random_device{}()};
-    void reset(){retry.clear();next=0;}
+    void enterArea(uint64_t current){
+        if(area!=current){area=current;history.clear();next=0;}
+    }
     void attempted(uint32_t id,Time now,const Config& c) {
         next=now+c.delay(rng);
-        retry[id]=now+std::max(1000,c.interval*3);
+        auto& item=history[id];
+        ++item.clicks;
+        item.retryAt=now+std::max(1000,c.interval*3);
     }
     Pick choose(const std::vector<Drop>& drops,const std::vector<Label>& labels,
                 float scale,Time now,const Config& c) {
-        std::erase_if(retry,[&](auto& p){return p.second<=now;});
         Pick best{};
         float bestGap=0;
-        for(auto& d:drops) {
-            if(!d.id || !std::isfinite(d.distance) || d.distance>c.range || retry.contains(d.id))continue;
-            if(best.drop.id && d.distance>best.drop.distance)continue;
-            auto base=normalize(d.name);
-            for(auto& label:labels) {
-                if(!label.node || !matches(label.text,base))continue;
-                auto gap=std::hypot(label.x-d.x,label.y-d.y);
-                if(!std::isfinite(gap) || gap>220*scale)continue;
-                if(!best.drop.id || d.distance<best.drop.distance || gap<bestGap) {
-                    best={d,label};bestGap=gap;
+        // Assign each label before applying retry limits so another same-name
+        // drop cannot borrow the skipped item's label.
+        std::vector<std::string> names;
+        for(auto& d:drops)names.push_back(normalize(d.name));
+        for(auto& label:labels) {
+            if(!label.node)continue;
+            const Drop* owner=nullptr;
+            float gap=220*scale;
+            for(size_t i=0;i<drops.size();++i) {
+                auto& d=drops[i];
+                if(!d.id || !std::isfinite(d.distance) || !matches(label.text,names[i]))continue;
+                auto delta=std::hypot(label.x-d.x,label.y-d.y);
+                if(delta<=gap && (!owner || delta<gap || d.id<owner->id)){
+                    owner=&d;gap=delta;
                 }
+            }
+            if(!owner || owner->distance>c.range)continue;
+            auto it=history.find(owner->id);
+            if(it!=history.end() && (it->second.clicks>=c.maxAttempts || now<it->second.retryAt))continue;
+            if(!best.drop.id || owner->distance<best.drop.distance ||
+               (owner->distance==best.drop.distance && gap<bestGap)){
+                best={*owner,label};bestGap=gap;
             }
         }
         return best;
