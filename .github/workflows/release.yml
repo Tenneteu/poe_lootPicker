@@ -1,0 +1,53 @@
+name: Release plugin
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release
+        required: true
+        type: string
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Validate release tag
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v\d+\.\d+\.\d+$') { throw 'Expected vX.Y.Z' }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - name: Validate version, build and test
+        shell: pwsh
+        run: |
+          $tag = $env:RELEASE_TAG
+          $version = $tag.Substring(1)
+          $source = Get-Content -Raw poe_lootPicker.cpp
+          if (!$source.Contains('POEFIXER_PLUGIN_INFO("poe_lootPicker","Loot Picker","' + $version + '"')) {
+            throw 'Tag and plugin version differ'
+          }
+          ./build.ps1
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path poe_lootPicker.zip).Path)
+          try {
+            if ($zip.Entries.Count -ne 1 -or $zip.Entries[0].FullName.Replace('\','/') -cne 'Plugins/poe_lootPicker/poe_lootPicker.dll' -or $zip.Entries[0].Length -eq 0) {
+              throw 'Invalid plugin archive'
+            }
+          } finally { $zip.Dispose() }
+          Get-FileHash poe_lootPicker.zip | Format-List
+      - name: Publish tagged ZIP
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          gh release create $tag poe_lootPicker.zip --verify-tag --title "Loot Picker $tag" --generate-notes
