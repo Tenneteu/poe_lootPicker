@@ -8,8 +8,8 @@ $dir=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ('poe_lootPicker-'+
 if (!$Sdk) {
     Invoke-WebRequest "https://codeload.github.com/POEFixer/ExamplePlugin/zip/$revision" -OutFile "$dir\sdk.zip"
     if ((Get-FileHash "$dir\sdk.zip").Hash -ne 'D350F8155BE8E2BC4A00901D686BEE32A0FD15B9E6FFD273CF1AEAFBB7A81144') {throw 'SDK archive hash changed'}
-    Expand-Archive "$dir\sdk.zip" "$dir\src"
-    $Sdk="$dir\src\ExamplePlugin-$revision\POEFixer"
+    Expand-Archive "$dir\sdk.zip" "$dir\sdk-source"
+    $Sdk="$dir\sdk-source\ExamplePlugin-$revision\POEFixer"
 }
 $Sdk=(Resolve-Path $Sdk).Path
 Push-Location $dir
