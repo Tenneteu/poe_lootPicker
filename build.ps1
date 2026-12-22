@@ -16,7 +16,8 @@ Push-Location $dir
 try {
     Copy-Item "$PSScriptRoot\*.cpp" .
     Copy-Item "$PSScriptRoot\Picker.h" .
-    $flags="/nologo /std:c++20 /EHsc /O2 /MD /utf-8 /DNOMINMAX /DPLUGIN_EXPORTS /D_CRT_SECURE_NO_WARNINGS /DNDEBUG /I""$Sdk"""
+    Copy-Item "$PSScriptRoot\src","$PSScriptRoot\lib" . -Recurse
+    $flags="/nologo /std:c++20 /EHsc /O2 /MD /utf-8 /DNOMINMAX /DPLUGIN_EXPORTS /D_CRT_SECURE_NO_WARNINGS /DNDEBUG /I""$Sdk"" /I""$Sdk\imgui"""
     $imgui=(@('imgui','imgui_widgets','imgui_draw','imgui_tables') | ForEach-Object {"""$Sdk\imgui\$_.cpp"""}) -join ' '
     New-Item -ItemType Directory -Path 'Plugins\poe_lootPicker' | Out-Null
     & $env:ComSpec /d /c "call ""$dev"" -no_logo -arch=x64 -host_arch=x64 && cl $flags /MP /LD poe_lootPicker.cpp $imgui /link /Brepro && cl $flags Test.cpp imgui*.obj /link /Brepro && copy poe_lootPicker.dll Plugins\poe_lootPicker\ && Test.exe && dumpbin /exports poe_lootPicker.dll"

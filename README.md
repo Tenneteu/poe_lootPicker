@@ -1,19 +1,36 @@
-# Loot Picker 0.1.1
+# Loot Picker 0.2.0
 
-A standalone POEFixer plugin. Extract the ZIP into the POEFixer root with the host closed. The DLL belongs in Plugins/poe_lootPicker. Disable other pickup tools before testing.
+A POEFixer plugin for collecting nearby items with visible ground labels. Install Tenneteu/poe_lootPicker via Add from GitHub or extract the release ZIP into the POEFixer root with the host closed. Disable other pickup tools, especially Pick My Loot, which also uses F5.
 
-1. Enable Loot Picker and leave **Preview only** checked. Close the menu and hold Mouse 5 near a visible drop. The green circle should sit on the label. Release to stop.
-2. Check a hidden item and a stack. If the marker is missing or misplaced, keep preview enabled. The settings panel reports nearby drops and label matches from the last scan.
-3. Turn off preview to allow cursor movement and repeated left clicks while held. Release the key or move the mouse to interrupt. Use an unbound key. Click the key button to rebind to a letter, F1–F12, middle mouse, Mouse 4 or Mouse 5.
+## Controls
 
-Range is measured in grid units (1–100, default 25). The minimum interval is 100–2000 ms (default 250). Optional extra delay is sampled uniformly between the two sliders (0–1500 ms, default 0–100). Scanning and a 50 ms hover check add time.
+| Default | Action |
+| --- | --- |
+| Hold Mouse 5 | Loot while held, even with enemies nearby. |
+| Press F5 | Toggle automatic pickup. It pauses for nearby hostile monsters and resumes when clear. The default enemy radius is 60 grid cells. |
 
-**Max attempts per item** ranges from 1 to 10 and defaults to 2 total clicks. If the drop is still there after the limit, pick it up manually. Each ground item ID has its own count. Preview and aiming cost no attempts. Releasing the key or opening a panel preserves counts. Changing areas or reloading the plugin clears them. Raising the limit allows more attempts on previously skipped items.
+Assign distinct keys in the plugin settings. Hold temporarily takes priority. Release it to restore the previous auto state. Auto starts off on every plugin load. Check the on-screen status or use Stop auto loot in settings. Both modes respect the other configured pauses and share attempt counts.
 
-## Limits
+Preview only is on for fresh installs. Check the green marker before turning it off. Preview never spends attempts. Existing 0.1 settings migrate from picker.ini on first load, including the preview choice. If F5 was already your hold key, auto defaults to F6. New settings and learned items stay in the plugin's config folder.
 
-This experimental build matches nearby projected ground items to visible UI text by base name, including stack counts. It has no price or category threshold. POEFixer does not expose a ground-item filter flag in the pinned SDK. Missing UI text, modified names, crowded piles, identical names and shifted labels can cause misses or mismatches. It skips unconfirmed targets. Keep the game focused and panels closed. Live game behaviour still requires verification. Gameplay automation can put your account at risk.
+## What to pick
 
-## Build
+Leave **Use What to pick rules** off to consider every confirmed visible label in range. Turning it on restricts pickup to checked items **or** items meeting the enabled minimum price. An empty selection with value pick disabled picks nothing. The checklist supports category search, selecting or clearing shown results, and learning priced bases. POEFixer supplies unit prices in Divine, Exalted or Chaos Orbs. A threshold of 10 with 10% tolerance accepts 9. Unknown prices require an explicit selection.
 
-Run build.ps1 with MSVC x64 and the Windows SDK installed. The build verifies its pinned POEFixer SDK, tests the DLL and creates poe_lootPicker.zip. Settings stay in picker.ini in the local plugin directory.
+## Timing and display
+
+Choose a preset or Custom to adjust scan interval, pause and hover time. Random delay adds a uniformly sampled interval after each click. Range is measured in grid cells. Click height adjusts the vertical offset from the detected label centre. Keep it inside the label. The nearest eligible item is attempted first. The default two-click limit applies per item ID until area change or plugin reload. Remaining drops require manual pickup. Increasing the limit allows more tries.
+
+Configure panel, town and left-click pauses, cursor restoration, status corner, size, opacity, and coloured range rings. Diagnostics report the last scan, rule decisions, labels and attempts. Counts reflect sent clicks. Successful pickups cannot be confirmed directly.
+
+## Limitations
+
+Labels are matched by visible text, stack count and proximity. The SDK has no direct ground-item filter flag. Missing UI text, modified names, identical drops or overlapping labels may cause misses or mismatches. Game state is sampled and may change between scans. Verify both modes in preview before enabling input. Gameplay automation can put your account at risk.
+
+## Source and credits
+
+Run build.ps1 with MSVC x64 and the Windows SDK installed. It verifies the pinned POEFixer ExamplePlugin SDK archive, builds and tests the DLL and creates poe_lootPicker.zip. Version tags run the same checks on GitHub Actions. Corresponding source is available under the matching tag at https://github.com/Tenneteu/poe_lootPicker.
+
+Licensed under GPL-3.0, see LICENSE. Adapted by Tenneteu from Pick My Loot 1.2.8, originally by Omer Faruk ARPA (https://github.com/omrfarukarpa/poefixer-pickmyloot) and maintained by POEFixer. Changes include hold and auto modes, visibility checks, optional rules, preview, delay and attempt controls, and settings migration. This project is provided without warranty.
+
+The bundled nlohmann/json 3.12.0 header is distributed under the MIT license. See lib/nlohmann/LICENSE.MIT.

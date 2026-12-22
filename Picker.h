@@ -1,4 +1,5 @@
 #pragma once
+#include "plugin_sdk/PluginSDK.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -47,6 +48,18 @@ inline bool matches(const std::string& text,const std::string& base) {
     if(text[n-1]=='x')--n;
     return n && std::all_of(text.begin(),text.begin()+n,[](unsigned char c){return std::isdigit(c)!=0;});
 }
+inline bool recordAttempt(std::unordered_map<uint32_t,int>& counts,uint32_t id,int limit){
+    return ++counts[id]>=limit;
+}
+inline bool labelMatches(const std::string& text,const std::string& base){
+    for(size_t start=0;start<text.size();){
+        auto end=text.find('\n',start);
+        if(matches(normalize(text.substr(start,end-start)),base))return true;
+        if(end==std::string::npos)break;
+        start=end+1;
+    }
+    return false;
+}
 struct Drop {
     uint32_t id;
     uintptr_t address;
@@ -58,51 +71,54 @@ struct Label {
     float x,y;
     std::string text;
 };
-struct Pick { Drop drop{}; Label label{}; };
-struct Planner {
-    struct History { Time retryAt=0; int clicks=0; };
-    std::unordered_map<uint32_t,History> history;
-    uint64_t area=0;
-    Time next=0;
-    std::mt19937 rng{std::random_device{}()};
-    void enterArea(uint64_t current){
-        if(area!=current){area=current;history.clear();next=0;}
-    }
-    void attempted(uint32_t id,Time now,const Config& c) {
-        next=now+c.delay(rng);
-        auto& item=history[id];
-        ++item.clicks;
-        item.retryAt=now+std::max(1000,c.interval*3);
-    }
-    Pick choose(const std::vector<Drop>& drops,const std::vector<Label>& labels,
-                float scale,Time now,const Config& c) {
-        Pick best{};
-        float bestGap=0;
-        // Assign each label before applying retry limits so another same-name
-        // drop cannot borrow the skipped item's label.
-        std::vector<std::string> names;
-        for(auto& d:drops)names.push_back(normalize(d.name));
-        for(auto& label:labels) {
-            if(!label.node)continue;
-            const Drop* owner=nullptr;
-            float gap=220*scale;
-            for(size_t i=0;i<drops.size();++i) {
-                auto& d=drops[i];
-                if(!d.id || !std::isfinite(d.distance) || !matches(label.text,names[i]))continue;
-                auto delta=std::hypot(label.x-d.x,label.y-d.y);
-                if(delta<=gap && (!owner || delta<gap || d.id<owner->id)){
-                    owner=&d;gap=delta;
+inline std::vector<Label> labels(const PluginSDK::Context* host,const std::vector<Drop>& items,float w,float h) {
+        auto& ui=host->Ui;
+        std::vector<Label> result;
+        if(items.empty())return result;
+        std::vector<uintptr_t> nodes;
+        std::unordered_set<uintptr_t> seen;
+        auto add=[&](uintptr_t n){
+            if(n && nodes.size()<2400 && seen.insert(n).second && ui.IsVisible(n))nodes.push_back(n);
+        };
+        add(ui.GetGameUiRoot());
+        for(size_t i=0;i<nodes.size() && nodes.size()<2400;++i)
+            for(auto child:ui.GetChildren(nodes[i]))add(child);
+        auto rects=ui.ComputeScreenRects(nodes);
+        if(rects.size()!=nodes.size())return result;
+        for(size_t i=0;i<nodes.size();++i){
+            auto r=rects[i];
+            if(!r.ok || r.w<=0 || r.h<=0 || r.w>w*.45f || r.h>h*.16f)continue;
+            float x=r.x+r.w/2,y=r.y+r.h/2;
+            if(!(x>=0 && y>=0 && x<w && y<h))continue;
+            if(std::none_of(items.begin(),items.end(),[&](auto& d){return std::hypot(d.x-x,d.y-y)<220*h/1440;}))continue;
+            auto text=ui.GetText(nodes[i]);
+            if(text.empty())text=ui.GetStringId(nodes[i]);
+            // Equipment can include a separate rarity or unique-name line.
+            for(size_t start=0;start<text.size();) {
+                auto end=text.find('\n',start);
+                auto label=normalize(text.substr(start,end-start));
+                if(!label.empty() && std::any_of(items.begin(),items.end(),[&](const auto& d){
+                    return matches(label,normalize(d.name));
+                })){
+                    result.push_back({nodes[i],x,y,label});break;
                 }
-            }
-            if(!owner || owner->distance>c.range)continue;
-            auto it=history.find(owner->id);
-            if(it!=history.end() && (it->second.clicks>=c.maxAttempts || now<it->second.retryAt))continue;
-            if(!best.drop.id || owner->distance<best.drop.distance ||
-               (owner->distance==best.drop.distance && gap<bestGap)){
-                best={*owner,label};bestGap=gap;
+                if(end==std::string::npos)break;
+                start=end+1;
             }
         }
-        return best;
+        return result;
     }
+
+struct Modes {
+    bool automatic=false, holding=false, previous=true, armed=false;
+    void update(bool allowed,bool toggle,bool hold){
+        if(!allowed)armed=false;
+        else if(!hold)armed=true;
+        if(allowed && toggle && !previous)automatic=!automatic;
+        previous=toggle;
+        holding=allowed && armed && hold;
+    }
+    bool active()const{return automatic || holding;}
+    bool blockedByEnemy(bool nearby)const{return nearby && !holding;}
 };
 }

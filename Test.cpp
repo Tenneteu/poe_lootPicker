@@ -2,14 +2,15 @@
 #include <iostream>
 #include <sstream>
 #define CHECK(x) if(!(x)){std::cerr<<"Failed line "<<__LINE__<<": "<<#x<<"\n";return 1;}
+using namespace loot;
+using namespace PluginSDK;
+using namespace PickMyLoot;
 int main(){
     Config c;
     CHECK(c.valid() && c.preview);
-    Planner p;
+    Modes m;
     std::vector<Drop> d{{1,123,4,50,50,"Chaos Orb"},{2,124,3,200,100,"Divine Orb"},{3,125,32,1,1,"Scroll"}};
     std::vector<Label> l{{5,55,50,"2xchaosorb"},{6,20,20,"scroll"}};
-    CHECK(p.choose(d,l,1,0,c).drop.id==1);
-    CHECK(!p.choose(d,{},1,0,c).drop.id);
     {
         static bool show=true;
         HostAbi host{};host.size_bytes=sizeof(host);host.version=PLUGIN_SDK_VERSION;
@@ -28,40 +29,61 @@ int main(){
             for(int i=0;i<n;++i){auto& r=rect[i];r.ok=1;r.x=10;r.y=45;r.w=90;r.h=10;}
             return n;
         };
-        Picker picker;
+        struct TestPicker:PickMyLootPlugin {using PluginSDK::Plugin::ctx;}; TestPicker picker;
+        host.prices.lookup_price=[](const char*,PriceResultAbi* out){
+            out->found=1;out->chaos=9;strcpy_s(out->category,"currency");return 1;
+        };
         PluginSDK_AttachHost(&picker,&host,".");
-        auto visible=picker.labels(d,1920,1080);
+        PickMyLootConfig::Settings rules;rules.useRules=rules.valueFilterEnabled=true;
+        rules.referenceCurrency=RefCurrency::Chaos;rules.valueThreshold=10;
+        PriceBook mock;mock.BeginFrame(picker.ctx(),4,100);
+        std::vector<GroundItem> sample(1);sample[0].englishName="Sample";
+        MarkWanted(rules,mock,picker.ctx(),sample);CHECK(!sample[0].wanted);
+        rules.valueTolerancePct=10;MarkWanted(rules,mock,picker.ctx(),sample);CHECK(sample[0].wanted);
+        auto visible=loot::labels(picker.ctx(),d,1920,1080);
         CHECK(visible.size()==1 && visible.front().node==4 && visible.front().x==55);
         show=false;
-        CHECK(picker.labels(d,1920,1080).empty());
+        CHECK(loot::labels(picker.ctx(),d,1920,1080).empty());
         std::cout<<"PASS - SDK visible stack label, hidden parent, unrelated label and rectangle centre\n";
     }
     CHECK(!matches("greaterchaosorb","chaosorb") && matches("12chaosorb","chaosorb"));
-    l.push_back({7,200,100,"divineorb"});
-    CHECK(p.choose(d,l,1,0,c).drop.id==2);
-    p.attempted(2,100,c);
-    CHECK(p.next>=350 && p.next<=450 && p.choose(d,l,1,200,c).drop.id==1);
-    CHECK(p.choose(d,l,1,1100,c).drop.id==2);
-    CHECK(c.maxAttempts==2);
-    p.attempted(2,1100,c);
-    p.enterArea(0);
-    CHECK(p.choose(d,l,1,90000,c).drop.id==1);
-    auto twins=d;
-    twins.push_back({4,126,2,225,100,"Divine Orb"});
-    CHECK(p.choose(twins,l,1,90000,c).drop.id==1);
-    auto labels=l;labels.push_back({8,225,100,"divineorb"});
-    CHECK(p.choose(twins,labels,1,90000,c).drop.id==4);
-    p.enterArea(1);
-    CHECK(p.choose(d,l,1,90001,c).drop.id==2);
-    c.maxAttempts=1;
-    p.attempted(2,90001,c);
-    CHECK(p.choose(d,l,1,95000,c).drop.id==1);
-    c.maxAttempts=10;CHECK(c.valid());
-    std::cout<<"PASS - attempt limits, area changes and independent identical drops\n";
-    c.range=2;CHECK(!p.choose(d,l,1,0,c).drop.id);
+    m.update(true,false,false);
+    m.update(true,true,false);CHECK(m.automatic && m.blockedByEnemy(true));
+    m.update(true,true,true);CHECK(m.holding && m.automatic && !m.blockedByEnemy(true));
+    m.update(true,false,false);CHECK(m.automatic && m.blockedByEnemy(true));
+    m.update(true,true,false);CHECK(!m.active());
+    m.update(false,false,false);m.update(false,true,true);m.update(true,true,true);CHECK(!m.active());
+    m.update(true,false,false);m.update(true,false,true);CHECK(m.holding && !m.automatic);
+    m.update(true,false,false);CHECK(!m.active());
+    CHECK(labelMatches("Rare name\n2x Chaos Orb","chaosorb") && !labelMatches("Greater Chaos Orb","chaosorb"));
+    std::unordered_map<uint32_t,int> attempts;
+    CHECK(!recordAttempt(attempts,1,2));CHECK(recordAttempt(attempts,1,2));CHECK(!recordAttempt(attempts,2,2));
+    Entity monster{};monster.IsValid=true;monster.EntityType=EntityType::Monster;monster.CurrentHP=5;
+    CHECK(PfGates::IsHostileMonster(monster));
+    monster.EntityState=EntityState::MonsterFriendly;CHECK(!PfGates::IsHostileMonster(monster));
+    PickMyLootConfig::Settings cfg;
+    PriceBook prices;
+    std::vector<GroundItem> items(2);
+    items[0].englishName=items[0].baseName="Chaos Orb";items[0].onScreen=true;items[0].id=1;
+    items[1]=items[0];items[1].id=2;items[1].screenX=160;
+    AssignLabels(items,l,1);CHECK(items[0].labelNode==5 && !items[1].labelNode);
+    MarkWanted(cfg,prices,nullptr,items);CHECK(items[0].wanted && items[1].wanted);
+    cfg.useRules=true;MarkWanted(cfg,prices,nullptr,items);CHECK(!items[0].wanted);
+    cfg.SetNameEnabled("Chaos Orb",true);MarkWanted(cfg,prices,nullptr,items);CHECK(items[0].wanted);
+    cfg.holdKey='J';cfg.toggleKey='K';cfg.maxAttempts=4;
+    auto dir=std::filesystem::temp_directory_path()/("loot-test-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(GetTickCount64()));
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir/"picker.ini")<<"31 220 0 55 116 1 0 3\n";
+    PickMyLootConfig::Settings migrated;migrated.Load(dir);
+    CHECK(migrated.maxAttempts==3 && migrated.holdKey==116 && migrated.toggleKey!=116 && !migrated.preview && migrated.pickupRange==31);
+    CHECK(cfg.Save(dir));PickMyLootConfig::Settings restored;restored.Load(dir);
+    CHECK(restored.useRules && restored.NameEnabled("Chaos Orb") && restored.holdKey=='J' && restored.toggleKey=='K' && restored.maxAttempts==4);
+    std::cout<<"PASS - hold override, toggle edges, enemy gate, labels, optional rules and saved bindings\n";
+    std::mt19937 rng{1};
+    c.range=2;c.maxAttempts=10;
     c.low=47;c.high=153;
-    for(int i=0;i<1000;i++){int ms=c.delay(p.rng);CHECK(ms>=297 && ms<=403);}
-    c.random=false;CHECK(c.delay(p.rng)==250);
+    for(int i=0;i<1000;i++){int ms=c.delay(rng);CHECK(ms>=297 && ms<=403);}
+    c.random=false;CHECK(c.delay(rng)==250);
     std::stringstream s;c.write(s);Config loaded;loaded.read(s);
     CHECK(loaded.range==2 && !loaded.random && loaded.low==47 && loaded.maxAttempts==10);
     std::istringstream legacy("2 250 0 100 6 1 0\n");loaded.read(legacy);
@@ -71,5 +93,5 @@ int main(){
     std::istringstream bad("0 10 5 1 1 1 0");loaded.read(bad);CHECK(loaded.range==2);
     auto dll=LoadLibraryW(L"poe_lootPicker.dll");CHECK(dll && GetProcAddress(dll,"CreatePlugin"));
     FreeLibrary(dll);
-    std::cout<<"PASS - name and stack matching, visibility, range, ordering, retries, timing, configuration and DLL loading\n";
+    std::cout<<"PASS - name and stack matching, visibility, legacy timing, configuration and DLL loading\n";
 }
