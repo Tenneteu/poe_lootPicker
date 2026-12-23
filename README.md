@@ -1,4 +1,4 @@
-# Loot Picker 0.2.2
+# Loot Picker 0.2.3
 
 A POEFixer plugin for collecting nearby items with visible ground labels. Install Tenneteu/poe_lootPicker via Add from GitHub or extract the release ZIP into the POEFixer root with the host closed. Disable other pickup tools, especially Pick My Loot, which also uses F5.
 
@@ -20,6 +20,8 @@ Leave **Use What to pick rules** off to consider every confirmed visible label i
 ## Timing and display
 
 Choose a preset or Custom to adjust scan interval, pause and hover time. Random delay adds a uniformly sampled interval after each click. Range is measured in grid cells. Click height adjusts the vertical offset from the detected label centre. Keep it inside the label. The nearest eligible item is attempted first. The default two-click limit applies per item ID until area change or plugin reload. Remaining drops require manual pickup. Increasing the limit allows more tries.
+
+**Humanizer** under Speed and range controls movement toward an item in both modes. The default 0 keeps instant pickup movement and the existing click height. Levels 1–5 ease the cursor into position over increasing travel times based on distance. Level 5 takes about 238 ms for 500 pixels. Each approach samples a small horizontal and vertical offset of up to 4 pixels, reduced near label edges. The hover delay begins after arrival. Moving the mouse yourself interrupts the approach. Preview and cursor restoration retain their previous behavior.
 
 Configure panel, town and left-click pauses, cursor restoration, status corner, size, opacity, and coloured range rings. English equipment labels with a trailing (Tier N) are matched to their base type. Diagnostics retain the last completed scan and report inactive, hidden, unnamed and unmatched drops along with rule decisions, labels and attempts. Counts reflect sent clicks. Successful pickups cannot be confirmed directly.
 

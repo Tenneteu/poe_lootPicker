@@ -7,6 +7,7 @@
 #include "plugin_sdk/PluginSDK.h"
 
 #include "config/Settings.h"
+#include "input/CursorTravel.h"
 #include "game/LootCatalog.h"
 #include "game/LootTypes.h"
 #include "game/LootWorker.h"
@@ -53,7 +54,7 @@ private:
     static const char* StateText(State s);
     static bool StateIsActive(State s) { return s != State::Off && s != State::Binding; }
 
-    enum class Phase { Idle, Armed };
+    enum class Phase { Idle, Moving, Armed };
 
     void EnsureLoaded();
     void MarkDirty();
@@ -113,6 +114,7 @@ private:
     ImVec2 marker{};
     bool previewMarker=false;
     POINT aim{};
+    loot::CursorTravel travel;
     uintptr_t aimedLabel=0;
     int   m_waitReleaseVk = 0;
     unsigned long long m_keyRefusedAt = 0;  // a mouse button was offered as the start key
