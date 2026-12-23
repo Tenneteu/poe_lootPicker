@@ -446,6 +446,8 @@ void PickMyLootPlugin::DrawSectionSpeed() {
     if (PluginUi::SliderIntRow(col, rangeLabel, "##range", &s.pickupRange, PickMyLootConfig::kPickupRangeMin,
                                PickMyLootConfig::kPickupRangeMax, cells.c_str(), rangeTip.c_str()))
         MarkDirty();
+    if (PluginUi::SliderIntRow(col, "Humanizer", "##humanizer", &s.humanizer, 0, 5, "%d",
+            "0: instant, centred pickup. 1-5: progressively longer cursor travel and small random offsets inside the label. Hover time starts on arrival.")) MarkDirty();
     if(ImGui::Checkbox("Add random delay",&s.randomDelay))MarkDirty();
     if(s.randomDelay){
         if(ImGui::SliderInt("Minimum delay",&s.delayLow,0,1500,"%d ms",ImGuiSliderFlags_AlwaysClamp)){

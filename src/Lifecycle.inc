@@ -263,8 +263,11 @@ void PickMyLootPlugin::FrameTick() {
     if (menu || ctx()->Game.IsHostAutomationActive()) { StopPicking(State::MenuOpen, now); return; }
 
     const unsigned long long interval = static_cast<unsigned long long>(m_settings.actionIntervalMs);
-    if (now - m_lastAction < interval) return;
-    m_lastAction = now;
+    // Advance a pending approach on frame ticks, without accelerating the scan worker.
+    if (m_phase==Phase::Idle || !m_settings.humanizer) {
+        if (now - m_lastAction < interval) return;
+        m_lastAction = now;
+    }
 
     if (now<m_nextClick) {
         m_state = State::Cooldown;
@@ -362,22 +365,43 @@ void PickMyLootPlugin::FrameTick() {
         marker={float(clickX),float(clickY)};previewMarker=true;return;
     }
     previewMarker=false;
-    if(m_phase==Phase::Armed && (std::abs(cursor.x-aim.x)>3 || std::abs(cursor.y-aim.y)>3)){
+    if(m_phase!=Phase::Idle && (std::abs(cursor.x-aim.x)>3 || std::abs(cursor.y-aim.y)>3)){
         modes={};ForgetCursor();StopPicking(State::UserClicking,now);return;
     }
     if (m_phase == Phase::Idle || target->id != m_targetId || aimedLabel!=target->labelNode ||
-        desk.x!=aim.x || desk.y!=aim.y) {
-        aim=desk;aimedLabel=target->labelNode;
-        m_restorePending = false;
-        if (m_settings.restoreCursor && !m_haveSaved) m_haveSaved = PfInput::GetCursorDesktop(m_saved);
-        PfInput::MoveCursorClient(wnd, clickX, clickY);
+        desk.x!=travel.center.x || desk.y!=travel.center.y) {
+        aimedLabel=target->labelNode;
+        m_restorePending=false;
+        if(m_settings.restoreCursor && !m_haveSaved)m_haveSaved=PfInput::GetCursorDesktop(m_saved);
+        const auto& r=rects[0];
+        // Leave space for rounding, click height and the final cursor tolerance.
+        int roomX=int(std::floor(std::min(clickX-r.x,r.x+r.w-clickX)))-3;
+        int roomY=int(std::floor(std::min(clickY-r.y,r.y+r.h-clickY)))-3;
+        travel.begin(cursor,desk,m_settings.humanizer,roomX,roomY,now,rng);
+        m_targetId=target->id;
+        m_phase=Phase::Moving;
+        m_state=State::Aiming;
         m_pickBusy.MarkBusy(750);
-        m_busyMarked = true;
-        m_targetId = target->id;
-        m_armTime = now;
-        m_phase = Phase::Armed;
-        m_state = State::Aiming;
-        if (m_settings.hoverSettleMs > 0) return;
+        m_busyMarked=true;
+    }
+    if(m_settings.humanizer){
+        const auto& r=rects[0];
+        const LONG x=clickX+travel.end.x-desk.x, y=clickY+travel.end.y-desk.y;
+        if(x<r.x || x>=r.x+r.w || y<r.y || y>=r.y+r.h || WindowFromPoint(travel.end)!=wnd){
+            StopPicking(State::NoTarget,now);return;
+        }
+    }
+    if(m_phase==Phase::Moving){
+        aim=travel.position(now);
+        if(m_settings.humanizer && WindowFromPoint(aim)!=wnd){
+            ForgetCursor();StopPicking(State::UserClicking,now);return;
+        }
+        PfInput::MoveCursorDesktop(aim);
+        if(now<travel.started+travel.duration)return;
+        m_armTime=now;
+        m_phase=Phase::Armed;
+        m_pickBusy.MarkBusy(750);
+        if(m_settings.hoverSettleMs>0 || m_settings.humanizer)return;
     }
 
     if (now - m_armTime >= static_cast<unsigned long long>(m_settings.hoverSettleMs)) {
@@ -386,6 +410,13 @@ void PickMyLootPlugin::FrameTick() {
            !ctx()->Ui.IsVisible(aimedLabel) || GetForegroundWindow()!=wnd || !GetCursorPos(&cursor) ||
            std::abs(cursor.x-aim.x)>2 || std::abs(cursor.y-aim.y)>2){
             ForgetCursor();StopPicking(State::NoTarget,now);return;
+        }
+        if(m_settings.humanizer){
+            const auto& r=rects[0];
+            LONG x=clickX+cursor.x-desk.x,y=clickY+cursor.y-desk.y;
+            if(x<r.x || x>=r.x+r.w || y<r.y || y>=r.y+r.h || WindowFromPoint(cursor)!=wnd){
+                StopPicking(State::NoTarget,now);return;
+            }
         }
         INPUT pair[2]{};
         pair[0].type=pair[1].type=INPUT_MOUSE;

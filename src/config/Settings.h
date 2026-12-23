@@ -73,6 +73,7 @@ struct Settings {
     int  actionIntervalMs = 150;
     int  pauseBetweenClicksMs = 250;
     int  hoverSettleMs = 50;
+    int humanizer = 0;
     SpeedPreset speedPreset = SpeedPreset::Custom;
 
     int  pickupRange = 25;
@@ -152,6 +153,7 @@ struct Settings {
         actionIntervalMs = std::clamp(actionIntervalMs, kActionIntervalMinMs, kActionIntervalMaxMs);
         pauseBetweenClicksMs = std::clamp(pauseBetweenClicksMs, kPauseBetweenClicksMinMs, kPauseBetweenClicksMaxMs);
         hoverSettleMs = std::clamp(hoverSettleMs, kHoverSettleMinMs, kHoverSettleMaxMs);
+        humanizer = std::clamp(humanizer, 0, 5);
         pickupRange = std::clamp(pickupRange, kPickupRangeMin, kPickupRangeMax);
         enemyRange = std::clamp(enemyRange, kEnemyRangeMin, kEnemyRangeMax);
         labelClickOffsetY = std::clamp(labelClickOffsetY, kLabelClickOffsetMin, kLabelClickOffsetMax);
@@ -193,6 +195,7 @@ struct Settings {
         actionIntervalMs = JsonGet(j, "action_interval_ms", actionIntervalMs);
         pauseBetweenClicksMs = JsonGet(j, "pause_between_clicks_ms", pauseBetweenClicksMs);
         hoverSettleMs = JsonGet(j, "hover_settle_ms", hoverSettleMs);
+        humanizer = JsonGet(j, "humanizer", 0);
         Clamp();
         const auto sp = j.find("speed_preset");
         if (sp != j.end() && sp->is_number_integer()) {
@@ -258,6 +261,7 @@ struct Settings {
         j["action_interval_ms"] = actionIntervalMs;
         j["pause_between_clicks_ms"] = pauseBetweenClicksMs;
         j["hover_settle_ms"] = hoverSettleMs;
+        j["humanizer"] = humanizer;
         j["speed_preset"] = static_cast<int>(speedPreset);
         j["pickup_range"] = pickupRange;
         j["enemy_range"] = enemyRange;

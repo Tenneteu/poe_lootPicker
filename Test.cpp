@@ -6,6 +6,30 @@ using namespace loot;
 using namespace PluginSDK;
 using namespace PickMyLoot;
 int main(){
+    {
+        CursorTravel path;
+        std::mt19937 random(7),untouched=random;
+        path.begin({10,20},{510,320},0,20,10,100,random);
+        CHECK(path.duration==0 && path.position(100).x==510 && path.position(100).y==320 && random==untouched);
+        int last=0;
+        for(int level=1;level<=5;++level){
+            path.begin({10,20},{510,320},level,0,-1,100,random);
+            CHECK(path.duration>last && path.position(100).x==10);
+            last=path.duration;
+            auto middle=path.position(100+last/2);
+            CHECK(middle.x>10 && middle.x<510 && middle.y>20 && middle.y<320);
+            CHECK(path.position(100+last).x==510 && path.position(100+last).y==320);
+        }
+        bool dx=false,dy=false;
+        for(int i=0;i<500;i++){
+            path.begin({-100,20},{-510,320},5,8,2,100,random);
+            CHECK(std::abs(path.end.x+510)<=4 && std::abs(path.end.y-320)<=2);
+            dx|=path.end.x!=-510;dy|=path.end.y!=320;
+        }
+        CHECK(dx && dy);
+        path.begin({12,15},{12,15},5,0,0,100,random);
+        CHECK(path.duration==0);
+    }
     Config c;
     CHECK(c.valid() && c.preview);
     Modes m;
@@ -94,7 +118,10 @@ int main(){
     std::ofstream(dir/"picker.ini")<<"31 220 0 55 116 1 0 3\n";
     PickMyLootConfig::Settings migrated;migrated.Load(dir);
     CHECK(migrated.maxAttempts==3 && migrated.holdKey==116 && migrated.toggleKey!=116 && !migrated.preview && migrated.pickupRange==31);
+    CHECK(migrated.humanizer==0 && cfg.humanizer==0);
+    cfg.humanizer=9;cfg.Clamp();CHECK(cfg.humanizer==5);
     CHECK(cfg.Save(dir));PickMyLootConfig::Settings restored;restored.Load(dir);
+    CHECK(restored.humanizer==5);
     CHECK(restored.useRules && restored.NameEnabled("Chaos Orb") && restored.holdKey=='J' && restored.toggleKey=='K' && restored.maxAttempts==4);
     std::cout<<"PASS - hold override, toggle edges, enemy gate, labels, optional rules and saved bindings\n";
     std::mt19937 rng{1};
