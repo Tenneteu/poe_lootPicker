@@ -83,7 +83,7 @@ inline constexpr PluginSDK::I18n::Entry kPluginLangEn[] = {
     { "display_size_tip", "Size of the status chip and the ring lines, relative to the POEFixer font." },
     { "display_status_position", "Status position" },
     { "display_status_position_tip", "Where the status chip sits.\nAuto My Aim's chip stacks below it when both use the same corner." },
-    { "header_intro", "Picks up the items you tick below (and, if you like, anything worth more than a value), nearest first: it moves the cursor onto the item's label and clicks it." },
+    { "header_intro", "Picks up the items you tick below (and, if you like, anything worth more than a value), starting next to your character and continuing with neighbouring labels: it moves the cursor onto the item's label and clicks it." },
     { "header_mouse_refused", "The left and right mouse buttons cannot start picking: the plugin clicks with the left button itself. Choose a key, or mouse button 4 or 5." },
     { "header_off_hint", "Off - press the start key in game" },
     { "header_plugin_disabled", "Plugin disabled" },

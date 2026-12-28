@@ -129,6 +129,34 @@ inline std::vector<Label> labels(const PluginSDK::Context* host,const std::vecto
         return result;
     }
 
+// A label's screen centre and size.
+struct Box {
+    float x=0,y=0,w=0,h=0;
+};
+// How far apart two labels look: the space between their edges, so labels side
+// by side count as neighbours like stacked ones do. The centre distance keeps
+// the cursor travel short among labels that touch.
+inline float separation(const Box& a,const Box& b){
+    float dx=std::abs(a.x-b.x),dy=std::abs(a.y-b.y);
+    return std::hypot(std::max(0.f,dx-(a.w+b.w)/2),std::max(0.f,dy-(a.h+b.h)/2))+.25f*std::hypot(dx,dy);
+}
+struct Candidate {
+    uint32_t id;
+    Box box;
+};
+// Candidates come nearest to the character first. An approach under way keeps
+// its target. Otherwise the label closest to the last clicked one is next, or
+// the first candidate when there is no last click to continue from.
+inline int chooseTarget(const std::vector<Candidate>& items,const Box* last,uint32_t current){
+    if(items.empty())return -1;
+    if(current)for(size_t i=0;i<items.size();++i)if(items[i].id==current)return int(i);
+    if(!last)return 0;
+    size_t best=0;
+    for(size_t i=1;i<items.size();++i)
+        if(separation(items[i].box,*last)<separation(items[best].box,*last))best=i;
+    return int(best);
+}
+
 struct Modes {
     bool automatic=false, holding=false, previous=true, armed=false;
     void update(bool allowed,bool toggle,bool hold){

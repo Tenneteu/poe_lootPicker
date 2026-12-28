@@ -173,7 +173,7 @@ void PickMyLootPlugin::ResetSession() {
     m_lastClick = 0;
     previewMarker=false;
     m_frame.reset();
-    retryAt.clear();m_nextClick=0;
+    retryAt.clear();m_nextClick=0;lastPick={};
     m_attempts.clear();
     m_skipped.clear();
     m_wantedVisible = 0;
@@ -181,6 +181,7 @@ void PickMyLootPlugin::ResetSession() {
 
 void PickMyLootPlugin::StopPicking(State s, unsigned long long now) {
     previewMarker=false;
+    if(s==State::Off)lastPick={};
     m_state = s;
     m_phase = Phase::Idle;
     m_targetId = 0;
@@ -321,24 +322,44 @@ void PickMyLootPlugin::FrameTick() {
     LearnFromFrame(*frame, now);
 
     // Confirm the item's projection and label geometry again before sending input.
-    const PickMyLoot::GroundItem* target = nullptr;
-    float targetX = 0.f, targetY = 0.f;
+    std::vector<const PickMyLoot::GroundItem*> eligible;
+    std::vector<loot::Box> projected;
+    std::vector<uintptr_t> nodes;
     m_wantedVisible = 0;
     for (const auto& g : frame->items) {
         if (!g.onScreen || !g.wanted || !g.labelNode || g.distance>m_settings.pickupRange) continue;
         if (m_skipped.count(g.id)) continue;
         ++m_wantedVisible;
-        if (target) continue;
         if(auto it=retryAt.find(g.id);it!=retryAt.end() && now<it->second) continue;
         float sx = 0.f, sy = 0.f;
         if (!ctx()->Render.WorldToScreen(g.worldX, g.worldY, g.worldZ, sx, sy)) continue;
         if (sx < 0.f || sy < 0.f || sx >= disp.Width || sy >= disp.Height) continue;
         if(!ctx()->Ui.IsVisible(g.labelNode) || std::hypot(sx-g.labelX,sy-g.labelY)>220*disp.Height/1440.f)continue;
-        target = &g;
-        targetX = g.labelX;
-        targetY = g.labelY;
+        eligible.push_back(&g);
+        projected.push_back({sx,sy});
+        nodes.push_back(g.labelNode);
     }
-    if (!target) { StopPicking(State::NoTarget, now); return; }
+    // Order by where the labels are now: they move while the character walks.
+    const auto live=ctx()->Ui.ComputeScreenRects(nodes);
+    std::vector<loot::Candidate> candidates;
+    std::vector<size_t> source;
+    for(size_t i=0;i<eligible.size() && i<live.size();++i){
+        const auto& r=live[i];
+        if(!r.ok || r.w<=0 || r.h<=0)continue;
+        candidates.push_back({eligible[i]->id,{r.x+r.w/2,r.y+r.h/2,r.w,r.h}});
+        source.push_back(i);
+    }
+    loot::Box last=lastPick.offset;
+    float lastX=0.f,lastY=0.f;
+    const bool chained=lastPick.valid && now<=m_nextClick+kChainMs &&
+        ctx()->Render.WorldToScreen(lastPick.worldX,lastPick.worldY,lastPick.worldZ,lastX,lastY) &&
+        lastX>=0.f && lastY>=0.f && lastX<disp.Width && lastY<disp.Height;
+    last.x+=lastX;last.y+=lastY;
+    const int choice=loot::chooseTarget(candidates,chained?&last:nullptr,m_targetId);
+    if (choice<0) { StopPicking(State::NoTarget, now); return; }
+    const PickMyLoot::GroundItem* target=eligible[source[choice]];
+    const loot::Box targetAt=projected[source[choice]];
+    const float targetX=target->labelX, targetY=target->labelY;
 
     const int clickX = static_cast<int>(std::lround(targetX));
     const int clickY = std::max(0, static_cast<int>(std::lround(targetY)) - m_settings.labelClickOffsetY);
@@ -351,6 +372,12 @@ void PickMyLootPlugin::FrameTick() {
         ForgetCursor();StopPicking(State::UserClicking,now);return;
     }
     const auto rects=ctx()->Ui.ComputeScreenRects({target->labelNode});
+    if(!rects.empty() && rects[0].ok && m_haveSaved && now-m_lastClick<kSettleMs &&
+       (std::abs(rects[0].x+rects[0].w/2-targetX)>2 || std::abs(rects[0].y+rects[0].h/2-targetY)>2)){
+        // The label moved since the scan. Between two pickups the cursor waits
+        // here for the next scan instead of going back to where it started.
+        m_phase=Phase::Idle;m_targetId=0;m_state=State::Aiming;return;
+    }
     if(rects.empty() || !rects[0].ok || std::abs(rects[0].x+rects[0].w/2-targetX)>2 ||
        std::abs(rects[0].y+rects[0].h/2-targetY)>2 || std::abs(m_settings.labelClickOffsetY)>=rects[0].h/2){
         StopPicking(State::NoTarget,now);return;
@@ -431,6 +458,9 @@ void PickMyLootPlugin::FrameTick() {
         m_pickBusy.MarkBusy(750);
         m_busyMarked = true;
         m_lastClick = now;
+        const auto& r=rects[0];
+        lastPick={true,target->worldX,target->worldY,target->worldZ,
+                  {r.x+r.w/2-targetAt.x,r.y+r.h/2-targetAt.y,r.w,r.h}};
 
         // Count sent clicks. Successful drops disappear from the next scan.
         if (loot::recordAttempt(m_attempts,target->id,m_settings.maxAttempts)) m_skipped.insert(target->id);

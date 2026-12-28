@@ -1,7 +1,7 @@
 // Adapted for Loot Picker by Tenneteu, 2026-12-22. GPL-3.0. See README.md and LICENSE.
 // PickMyLootPlugin.h - the Pick My Loot plugin: after the start key it picks
 // up the ground items you chose (and optionally anything worth more than a
-// value), nearest first, by moving the cursor onto the item label and clicking.
+// value), neighbouring labels in a row, by moving the cursor onto the item label and clicking.
 #pragma once
 
 #include "plugin_sdk/PluginSDK.h"
@@ -90,6 +90,10 @@ private:
     void DrawSectionDiagnostics();
 
     static constexpr unsigned long long kRestoreDelayMs = 60;
+    // This long after a click was due, picking starts at the character again.
+    static constexpr unsigned long long kChainMs = 2000;
+    // The cursor waits this long after a click for a moving label to settle.
+    static constexpr unsigned long long kSettleMs = 1000;
 
     // A worker frame older than this (or than three scan intervals) is not acted on.
     static constexpr unsigned long long kFrameMaxAgeMs = 500;
@@ -116,6 +120,13 @@ private:
     POINT aim{};
     loot::CursorTravel travel;
     uintptr_t aimedLabel=0;
+    // The last clicked label, kept relative to its item's world position so
+    // that it follows the camera, also after the label is gone.
+    struct LastPick {
+        bool valid=false;
+        float worldX=0,worldY=0,worldZ=0;
+        loot::Box offset;
+    } lastPick;
     int   m_waitReleaseVk = 0;
     unsigned long long m_keyRefusedAt = 0;  // a mouse button was offered as the start key
     State m_state = State::Off;

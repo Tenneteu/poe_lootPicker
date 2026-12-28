@@ -30,6 +30,32 @@ int main(){
         path.begin({12,15},{12,15},5,0,0,100,random);
         CHECK(path.duration==0);
     }
+    {
+        // Two clusters of labels, listed in the alternating order of their distance to the character.
+        std::vector<Candidate> drops{{1,{400,300,200,30}},{2,{1500,300,200,30}},{3,{400,332,200,30}},
+                                     {4,{1500,332,200,30}},{5,{604,300,200,30}},{6,{1500,364,200,30}}};
+        std::vector<uint32_t> order;
+        Box last;
+        bool have=false;
+        while(!drops.empty()){
+            int i=chooseTarget(drops,have?&last:nullptr,0);
+            CHECK(i>=0);
+            order.push_back(drops[i].id);last=drops[i].box;have=true;
+            drops.erase(drops.begin()+i);
+            // The character walks: every label and the last click shift together.
+            for(auto& d:drops){d.box.x-=60;d.box.y+=25;}
+            last.x-=60;last.y+=25;
+        }
+        CHECK((order==std::vector<uint32_t>{1,3,5,2,4,6}));
+        CHECK(chooseTarget({},&last,0)==-1);
+        // A side-by-side label beats one further down although its centre is further away.
+        std::vector<Candidate> two{{1,{100,220,200,30}},{2,{304,100,200,30}}};
+        Box at{100,100,200,30};
+        CHECK(chooseTarget(two,&at,0)==1 && chooseTarget(two,nullptr,0)==0);
+        // An approach under way is not redirected. A vanished target is replaced.
+        CHECK(chooseTarget(two,&at,1)==0 && chooseTarget(two,&at,9)==1);
+        std::cout<<"PASS - neighbouring labels in a row, camera movement, stable target\n";
+    }
     Config c;
     CHECK(c.valid() && c.preview);
     Modes m;
