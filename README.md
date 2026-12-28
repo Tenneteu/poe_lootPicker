@@ -2,6 +2,8 @@
 
 A POEFixer plugin for collecting nearby items with visible ground labels. Install Tenneteu/poe_lootPicker via Add from GitHub or extract the release ZIP into the POEFixer root with the host closed. Disable other pickup tools, especially Pick My Loot, which also uses F5.
 
+![Simulated demo: choosing what to pick in the Loot Picker menu, previewing the next item, then picking up the chosen items one by one](docs/lootpicker.gif)
+
 ## Controls
 
 | Default | Action |
